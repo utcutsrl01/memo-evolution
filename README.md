@@ -25,8 +25,8 @@ Nell'app, **Cerca aggiornamenti** (in fondo alla pagina) apre la pagina dell'ult
 ## Pubblicare una nuova release
 
 1. Fai le modifiche e caricale su `main`. Ogni caricamento costruisce un APK di prova (scheda **Actions**, sezione Artifacts).
-2. Crea un tag con il numero di versione, ad esempio `v1.1.0` (da GitHub: **Releases > Draft a new release > Choose a tag**, scrivi `v1.1.0`, **Publish release**; oppure `git tag v1.1.0 && git push origin v1.1.0`).
-3. Il workflow `Build APK` costruisce l'APK firmato e lo allega alla release. Il numero di versione Android si calcola dal tag (v1.1.0 → 10100), quindi ogni tag deve essere più alto del precedente.
+2. Crea un tag con il numero di versione, ad esempio `v1.1.0` e pubblica la release: su GitHub **Releases > Draft a new release > Choose a tag**, scrivi `v1.1.0`, poi **Publish release**.
+3. In pochi minuti il workflow `Build APK` costruisce l'APK firmato e lo allega alla release. Il numero di versione Android si calcola dal tag (v1.1.0 → 10100), quindi ogni tag deve essere più alto del precedente.
 
 ## La chiave di firma
 

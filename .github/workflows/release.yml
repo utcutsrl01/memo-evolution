@@ -1,11 +1,12 @@
 name: Build APK
 
 # - Every push to main builds a signed APK and keeps it as a workflow artifact (a check that it compiles).
-# - Pushing a tag like v1.2.0 builds it and publishes a GitHub Release with the APK attached.
+# - Publishing a GitHub Release with a tag like v1.2.0 builds the APK and attaches it to that release.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
