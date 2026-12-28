@@ -5,6 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Online database: Firebase is set up only when app/google-services.json is in the repo.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 // Version: the release workflow passes VERSION_CODE and VERSION_NAME (from the tag, e.g. v1.2.0).
 // Built by hand in Android Studio it falls back to version.properties.
 val versionProps = Properties().apply {
@@ -67,4 +70,11 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

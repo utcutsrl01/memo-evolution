@@ -9,6 +9,7 @@ App Android per **appuntamenti, date e memo**, evoluzione di MyAnnualPlan.
 - **Appuntamenti** con inizio e fine, luogo, persona, note, ripetizione (ogni giorno, settimana, mese, anno).
 - **Date** (scadenze, rinnovi, compleanni) che si ripetono ogni anno.
 - **Promemoria** come notifiche vere anche ad app chiusa, rimessi da soli dopo un riavvio.
+- **Database online** (Firebase): con l'accesso Google i dati si salvano online e si sincronizzano su ogni telefono dove accedi; una copia resta sul telefono e l'app funziona anche senza rete.
 - **Backup**: esporta e importa un file; importa anche i backup di MyAnnualPlan.
 
 ## Installare l'APK
@@ -35,11 +36,14 @@ Sono nel repository per comodità, che è privato. Per una protezione maggiore p
 
 ## Dove sono i dati
 
-Solo sul telefono, nella memoria privata dell'app (e nel backup automatico di Android, se attivo). Esporta un backup ogni tanto.
+Senza accesso: solo sul telefono. Con **Accedi con Google**: in Firestore, progetto Firebase `memo-evolution`, in `users/{il tuo id}/items`, uno per elemento. Le regole del database permettono a ogni account di leggere e scrivere solo i propri dati. Al primo accesso gli elementi già sul telefono vengono caricati online.
+
+Il database si attiva solo se `app/google-services.json` (scaricato dalla console Firebase) è nel repository: senza, l'app si costruisce comunque e salva solo sul telefono.
 
 ## Struttura
 
 - `app/src/main/assets/index.html`: tutta l'interfaccia.
 - `MainActivity.kt`: apre l'interfaccia e collega notifiche, calendario, file e aggiornamenti.
+- `Cloud.kt`: accesso e sincronizzazione con Firestore.
 - `Reminders.kt`, `ReminderReceiver.kt`, `BootReceiver.kt`: promemoria con AlarmManager.
 - `.github/workflows/release.yml`: costruzione e pubblicazione dell'APK.

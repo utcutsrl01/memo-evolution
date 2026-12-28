@@ -169,8 +169,9 @@ h3.late{color:var(--red);border-color:var(--red)}
     <ul class="list" id="memoList"></ul>
   </section>
 
+  <div class="note" id="acct" hidden></div>
   <div class="foot">
-    <p>I dati restano solo su questo telefono. Esporta un backup ogni tanto: se disinstalli l'app senza backup, si perdono. Gli aggiornamenti si installano sopra e i dati restano.</p>
+    <p id="footP">I dati restano solo su questo telefono. Esporta un backup ogni tanto: se disinstalli l'app senza backup, si perdono. Gli aggiornamenti si installano sopra e i dati restano.</p>
     <button class="pill" id="exp">Esporta backup</button><button class="pill" id="imp">Importa backup</button><button class="pill" id="upd">Cerca aggiornamenti</button>
   </div>
 </main>
@@ -259,7 +260,48 @@ const LS="memoevolution-v1";
 let items=[],lastGone=null,sheetFor=null,sheetKind="appt";
 const view={tab:"agenda",area:"all",per:"w",cat:null,q:"",qa:"",ym:null,day:null,year:new Date().getFullYear()};
 const load=()=>{try{const a=JSON.parse(localStorage.getItem(LS)||"[]");return Array.isArray(a)?a:[]}catch{return []}};
-function persist(){try{localStorage.setItem(LS,JSON.stringify(items))}catch{flash("Memoria piena: non salvato")}syncReminders()}
+function persist(){try{localStorage.setItem(LS,JSON.stringify(items))}catch{flash("Memoria piena: non salvato")}syncReminders();cloudSync()}
+
+// ONLINE: con l'accesso Google ogni elemento è un documento in Firestore; qui resta una copia locale
+let cloud={configured:false,signedIn:false,uid:"",email:""},cloudReady=false,synced=new Map();
+const jsonMap=list=>new Map(list.map(i=>[String(i.id),JSON.stringify(i)]));
+function cloudSync(){
+  if(!A||!cloud.signedIn||!cloudReady)return;
+  const now=jsonMap(items);
+  for(const [id,j] of now)if(synced.get(id)!==j)A.cloudPut(id,j);
+  for(const id of synced.keys())if(!now.has(id))A.cloudDelete(id);
+  synced=now;
+}
+window.appCloudItems=(json,fromCache)=>{
+  let arr;try{arr=JSON.parse(json)}catch{return}
+  if(!cloudReady){
+    const key=LS+"-cloud-"+cloud.uid;let first=true;try{first=!localStorage.getItem(key)}catch{}
+    if(first&&fromCache)return; // per unire i dati serve la risposta del server
+    if(first){
+      const ids=new Set(arr.map(i=>String(i.id))),extra=items.filter(i=>!ids.has(String(i.id)));
+      if(extra.length){A.cloudPutAll(JSON.stringify(extra));arr=arr.concat(extra);flash(extra.length+(extra.length===1?" elemento caricato online":" elementi caricati online"))}
+      try{localStorage.setItem(key,"1")}catch{}
+    }
+    cloudReady=true;
+  }
+  items=arr.filter(i=>i&&i.id!=null&&typeof i.t==="string");synced=jsonMap(items);
+  try{localStorage.setItem(LS,JSON.stringify(items))}catch{}
+  syncReminders();drawAcct();if($("sheet").hidden)draw();
+};
+window.appCloudState=json=>{try{cloud=JSON.parse(json)}catch{}if(!cloud.signedIn){cloudReady=false;synced=new Map()}drawAcct()};
+window.appCloudError=msg=>flash("Database online non raggiungibile: "+String(msg).slice(0,80));
+function drawAcct(){
+  const box=$("acct");if(!A||!cloud.configured){box.hidden=true;return}
+  box.hidden=false;
+  if(cloud.signedIn){
+    box.innerHTML=`<span>${cloudReady?"Salvati online come":"Collegamento al database di"} <b>${esc(cloud.email)}</b>${cloudReady?": li ritrovi su ogni telefono dove accedi.":"…"}</span><button class="pill" id="cOut">Esci</button>`;
+    $("footP").textContent="I dati sono salvati online e una copia resta sul telefono, così l'app funziona anche senza rete. Gli aggiornamenti si installano sopra e i dati restano.";
+  }else{
+    box.innerHTML='<span>Accedi con Google per salvare tutto online e ritrovarlo su ogni telefono.</span><button class="pill" id="cIn">Accedi con Google</button>';
+    $("footP").textContent="Ora i dati restano solo su questo telefono. Esporta un backup ogni tanto, oppure accedi con Google per salvarli online.";
+  }
+}
+$("acct").onclick=e=>{if(e.target.id==="cIn")A.cloudSignIn();if(e.target.id==="cOut")A.cloudSignOut()};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const areaOk=it=>view.area==="all"||it.area===view.area;
 const remOf=it=>it.rem==null||it.rem===""?null:Number(it.rem);
@@ -529,7 +571,8 @@ $("upd").onclick=()=>{if(A)A.openReleases();else flash("Disponibile nell'app And
 $("ver").textContent=A?.appVersion?"v"+A.appVersion():"";
 try{const v=JSON.parse(localStorage.getItem(LS+"-view")||"null");if(v){if(["agenda","month","year","memo"].includes(v.tab))view.tab=v.tab;if(["all","L","P"].includes(v.area))view.area=v.area;if(["w","m","y"].includes(v.per))view.per=v.per}}catch{}
 items=load();
-draw();drawPerm();syncReminders();
+try{cloud=JSON.parse(A?.cloudState?.()||"{}")}catch{}
+draw();drawPerm();syncReminders();drawAcct();
 setInterval(()=>{if($("sheet").hidden)draw()},3e4);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&$("sheet").hidden){draw();drawPerm()}});
 }

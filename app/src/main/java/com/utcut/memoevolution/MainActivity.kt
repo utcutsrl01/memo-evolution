@@ -22,6 +22,18 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -63,6 +75,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         Reminders.ensureChannel(this)
+        Cloud.init(this)
 
         web = WebView(this)
         web.setBackgroundColor(0xFF9E0117.toInt())
@@ -84,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 pushInsets()
+                if (Cloud.uid() != null) startCloud()
             }
         }
         setContentView(web)
@@ -123,6 +137,52 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         js("window.appStatus&&window.appStatus()")
+    }
+
+    // ONLINE: Google account -> Firebase, then the page gets the items from Firestore
+    private fun cloudStateJson(): String = JSONObject()
+        .put("configured", Cloud.configured)
+        .put("signedIn", Cloud.uid() != null)
+        .put("uid", Cloud.uid() ?: "")
+        .put("email", Cloud.email() ?: "")
+        .toString()
+
+    private fun startCloud() {
+        js("window.appCloudState&&window.appCloudState(${JSONObject.quote(cloudStateJson())})")
+        Cloud.listen(
+            { json, fromCache -> js("window.appCloudItems&&window.appCloudItems(${JSONObject.quote(json)},$fromCache)") },
+            { err -> js("window.appCloudError&&window.appCloudError(${JSONObject.quote(err)})") }
+        )
+    }
+
+    private fun signIn() {
+        if (!Cloud.configured) { toast("Database online non ancora configurato"); return }
+        val webId = resources.getIdentifier("default_web_client_id", "string", packageName)
+        if (webId == 0) { toast("Accesso Google non attivo nel progetto Firebase"); return }
+        val option = GetSignInWithGoogleOption.Builder(getString(webId)).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        lifecycleScope.launch {
+            try {
+                val cred = CredentialManager.create(this@MainActivity).getCredential(this@MainActivity, request).credential
+                if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                        .addOnSuccessListener { startCloud() }
+                        .addOnFailureListener { e -> toast("Accesso non riuscito: " + (e.message ?: "")) }
+                } else toast("Accesso non riuscito")
+            } catch (_: GetCredentialCancellationException) {
+            } catch (e: GetCredentialException) {
+                toast("Accesso non riuscito: " + (e.message ?: e.type))
+            }
+        }
+    }
+
+    private fun signOut() {
+        Cloud.signOut()
+        lifecycleScope.launch {
+            try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (_: Exception) {}
+        }
+        js("window.appCloudState&&window.appCloudState(${JSONObject.quote(cloudStateJson())})")
     }
 
     private fun pushInsets() {
@@ -218,6 +278,24 @@ class MainActivity : ComponentActivity() {
         fun openUrl(url: String) {
             openExternal(Uri.parse(url))
         }
+
+        @JavascriptInterface
+        fun cloudState(): String = cloudStateJson()
+
+        @JavascriptInterface
+        fun cloudSignIn() = runOnUiThread { signIn() }
+
+        @JavascriptInterface
+        fun cloudSignOut() = runOnUiThread { signOut() }
+
+        @JavascriptInterface
+        fun cloudPut(id: String, json: String) = Cloud.put(id, json)
+
+        @JavascriptInterface
+        fun cloudDelete(id: String) = Cloud.delete(id)
+
+        @JavascriptInterface
+        fun cloudPutAll(json: String) = Cloud.putAll(json)
 
         @JavascriptInterface
         fun appVersion(): String = BuildConfig.VERSION_NAME
